@@ -245,7 +245,7 @@ async function loop(){
   // a visitor sent from the kiosk: wait briefly for their memory to arrive
   if (VISIT) {
     const t0 = performance.now();
-    while (!queue.some(q => q.kind === 'mine') && performance.now() - t0 < 12000) await pause(500);
+    while (!queue.some(q => q.kind === 'mine') && performance.now() - t0 < 6000) await pause(400);
     if (!queue.some(q => q.kind === 'mine')) {
       document.body.classList.add('focus');
       $('#lotLabel').textContent = 'Your memory'; $('#lotText').dir = 'ltr';
