@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DRIFT — memory exchange</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300&family=Frank+Ruhl+Libre:wght@300;400&family=Jost:wght@300;400;500&family=Assistant:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0e0a08; --ink:#f3e9df; --dim:rgba(243,233,223,.62); --faint:rgba(243,233,223,.16);
+  --amber:#e8834a; --glow:#ffb27a;
+  --serif:'Cormorant Garamond','Frank Ruhl Libre',Georgia,serif; --sans:'Jost','Assistant',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font-family:var(--sans);font-weight:300}
+body.kiosk{cursor:none}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at 50% 50%,transparent 30%,rgba(8,5,4,.92) 100%)}
+#grain{position:fixed;inset:-50%;pointer-events:none;z-index:4;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");animation:gr 1.2s steps(4) infinite}
+@keyframes gr{0%{transform:translate(0,0)}25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-2%,-1%)}}
+
+/* header */
+#top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:34px 48px;z-index:6;pointer-events:none}
+.logo{display:flex;align-items:center;gap:12px;font-family:var(--serif);font-size:34px}
+.logo svg{width:34px;height:34px}
+.logo small{display:block;font-family:var(--sans);font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+.ringbg{fill:none;stroke:var(--faint);stroke-width:1.2}
+.ringarc{fill:none;stroke:var(--amber);stroke-width:2.4;stroke-linecap:round}
+.stats{text-align:right;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);line-height:1.9}
+.stats b{color:var(--glow);font-weight:400;font-size:15px}
+.live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:8px;box-shadow:0 0 10px var(--amber);animation:pulse 2s infinite}
+.live.off{background:#6b5a50;box-shadow:none;animation:none}
+@keyframes pulse{50%{opacity:.3}}
+
+/* the drifting field */
+#field{position:fixed;inset:0;z-index:1;transition:filter 1.2s,opacity 1.2s}
+body.focus #field{filter:blur(2.5px);opacity:.35}
+.card{position:absolute;left:0;top:0;width:250px;padding:14px 16px;border-left:1px solid var(--faint);font-family:var(--serif);font-size:17px;line-height:1.35;color:var(--dim);will-change:transform;cursor:pointer;transition:color .6s,border-color .6s}
+.card[dir=rtl]{border-left:0;border-right:1px solid var(--faint)}
+.card:hover{color:var(--ink);border-color:var(--amber)}
+.card .tag{display:block;margin-top:8px;font-family:var(--sans);font-size:11px;letter-spacing:.14em;color:rgba(255,178,122,.75);direction:ltr;text-align:left}
+.card[dir=rtl] .tag{text-align:right}
+.card.mine{color:var(--ink);border-color:var(--amber)}
+.card.fresh{animation:arrive 2.4s ease-out}
+@keyframes arrive{from{opacity:0;filter:blur(6px)}to{opacity:1;filter:none}}
+
+/* the surfaced memory */
+#stage{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity 1s}
+body.focus #stage{opacity:1;pointer-events:auto}
+#lot{width:min(980px,78vw);text-align:center}
+#lotLabel{font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:var(--glow);margin-bottom:28px}
+#lotText{font-family:var(--serif);font-size:clamp(28px,3.4vw,52px);line-height:1.28;font-weight:300;min-height:2.6em}
+#lotText[dir=rtl]{font-family:'Frank Ruhl Libre',var(--serif);font-size:clamp(24px,2.9vw,44px);line-height:1.45}
+#lotText .cur{display:inline-block;width:.06em;height:.9em;background:var(--glow);vertical-align:-.1em;margin-inline-start:.08em;animation:pulse 1s infinite}
+#lotMeta{margin-top:34px;display:flex;justify-content:center;gap:34px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+#lotMeta b{color:var(--ink);font-weight:400}
+#lotMeta .price b{color:var(--glow);font-size:20px;letter-spacing:.06em}
+#lotNote{margin-top:22px;font-family:var(--serif);font-style:italic;font-size:22px;color:var(--dim);min-height:1.4em}
+
+/* ticker */
+#ticker{position:fixed;left:0;right:0;bottom:0;z-index:6;height:44px;border-top:1px solid var(--faint);background:rgba(14,10,8,.85);overflow:hidden;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+#tickRow{position:absolute;top:0;left:0;height:44px;display:flex;align-items:center;gap:48px;padding-left:100%;animation:tick 70s linear infinite}
+#tickRow span b{color:var(--glow);font-weight:400}
+@keyframes tick{to{transform:translateX(-100%)}}
+
+#empty{position:fixed;inset:0;z-index:2;display:none;align-items:center;justify-content:center;font-family:var(--serif);font-size:28px;color:var(--dim)}
+#empty.on{display:flex}
+
+/* phones: a quiet scrolling list instead of the field */
+@media (max-width:700px){
+  html,body{overflow:auto}
+  #top{position:sticky;padding:22px 20px;background:linear-gradient(var(--bg) 70%,transparent);flex-direction:column;gap:10px}
+  .stats{text-align:left}
+  #field{position:static;padding:0 20px 80px}
+  .card{position:static;width:auto;transform:none!important;margin:0 0 22px;font-size:20px;color:var(--ink)}
+  #stage{padding:24px;background:rgba(14,10,8,.95)}
+  #lot{width:100%}
+  #lotMeta{flex-wrap:wrap;gap:14px 24px}
+  #vig,#ticker{display:none}
+  body.focus{overflow:hidden}
+}
+</style>
+</head>
+<body>
+<div id="field"></div>
+<div id="empty">The exchange is waiting for its first memory.</div>
+<div id="vig"></div><div id="grain"></div>
+
+<header id="top">
+  <div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="ringbg" cx="20" cy="20" r="17"/><circle class="ringarc" cx="20" cy="20" r="17" pathLength="1" stroke-dasharray=".3 .7" stroke-dashoffset="-.55"/></svg><div>drift<small>Memory exchange · The other third</small></div></div>
+  <div class="stats"><span class="live" id="live"></span>In stock <b id="sCount">0</b><br>Market value <b id="sValue">$0</b><br>Last acquired <b id="sLast">—</b></div>
+</header>
+
+<section id="stage"><div id="lot">
+  <div id="lotLabel"></div>
+  <div id="lotText" dir="auto"></div>
+  <div id="lotMeta"><span class="price">Price <b id="mPrice"></b></span><span>Lot <b id="mId"></b></span><span>Acquired <b id="mTime"></b></span></div>
+  <div id="lotNote"></div>
+</div></section>
+
+<div id="ticker"><div id="tickRow"></div></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// DRIFT memory exchange — reads approved memories from Supabase (read-only).
+//   ?visit=<session_id>   surface this visitor's memories first ("your memory")
+//   ?embed=1              shown inside the kiosk after a visit (no pointer)
+//   ?kiosk=1              projector mode: hides the pointer
+// ---------------------------------------------------------------------------
+const SUPABASE_URL = 'https://ecuskwwicwrpfhbthtim.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVjdXNrd3dpY3dycGZoYnRodGltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzNDAzNjMsImV4cCI6MjEwODkxNjM2M30.kgz3fV3ed1DyGRcDVTid1_hlKW0465ibYB3avI3MaVE';
+const POLL_MS = 8000, HOLD_MS = 11000, REST_MS = 6000, MAX_CARDS = 60;
+
+const $ = s => document.querySelector(s);
+const qs = new URLSearchParams(location.search);
+const VISIT = qs.get('visit'), EMBED = qs.has('embed');
+if (EMBED || qs.has('kiosk')) document.body.classList.add('kiosk');
+const PHONE = matchMedia('(max-width:700px)').matches;
+
+let mem = [];                     // newest first
+const byId = new Map(), cards = new Map(), seen = new Set();
+let queue = [], firstLoad = true, focusing = false;
+
+// the same lot number the kiosk shows while transmitting
+const lotId = m => 'DR-' + String(m.session_id || '').replace(/-/g, '').slice(0, 4).toUpperCase() + '-' + (m.seq || 1);
+const money = n => '$' + Math.round(n).toLocaleString('en-US');
+const hhmm = t => new Date(t).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
+const isHe = m => m.lang === 'he' || /[\u0590-\u05FF]/.test(m.memory);
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+
+async function load(){
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/drift_donations?select=id,created_at,session_id,seq,lang,memory,value&order=created_at.desc&limit=300`,
+      { headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY } });
+    if (!r.ok) throw new Error(r.status);
+    const rows = await r.json();
+    $('#live').classList.remove('off');
+    const fresh = rows.filter(m => !byId.has(m.id));
+    fresh.forEach(m => byId.set(m.id, m));
+    mem = rows;
+    stats();
+    fresh.slice().reverse().forEach(m => {           // oldest of the new ones first
+      if (cards.size < MAX_CARDS || !firstLoad) addCard(m, !firstLoad);
+      if (VISIT && m.session_id === VISIT) queue.unshift({ m, kind:'mine' });
+      else if (!firstLoad) queue.push({ m, kind:'new' });
+    });
+    trimCards();
+    ticker();
+    $('#empty').classList.toggle('on', !mem.length);
+    firstLoad = false;
+  } catch (e) { console.warn('board offline', e); $('#live').classList.add('off'); }
+}
+
+function stats(){
+  $('#sCount').textContent = mem.length;
+  $('#sValue').textContent = money(mem.reduce((a, m) => a + (+m.value || 0), 0));
+  $('#sLast').textContent = mem[0] ? hhmm(mem[0].created_at) : '—';
+}
+
+// ---- drifting cards ----------------------------------------------------------
+function addCard(m, fresh){
+  if (cards.has(m.id)) return;
+  const el = document.createElement('div');
+  el.className = 'card' + (fresh ? ' fresh' : '') + (VISIT && m.session_id === VISIT ? ' mine' : '');
+  el.dir = isHe(m) ? 'rtl' : 'ltr';
+  const t = m.memory.length > 150 ? m.memory.slice(0, 147).replace(/\s+\S*$/, '') + '…' : m.memory;
+  el.innerHTML = esc(t) + `<span class="tag">${money(m.value)} · ${lotId(m)}</span>`;
+  el.onclick = () => { queue.unshift({ m, kind:'pick' }); if (focusing) skip(); };
+  const W = innerWidth, H = innerHeight;
+  const c = { el, x: Math.random() * (W + 260) - 260, y: 110 + Math.random() * (H - 260),
+              vx: (Math.random() < .5 ? -1 : 1) * (6 + Math.random() * 10), vy: (Math.random() - .5) * 3, ph: Math.random() * 6.28 };
+  if (fresh) { c.x = W * (.25 + Math.random() * .5); c.y = H * (.25 + Math.random() * .4); }
+  cards.set(m.id, c);
+  if (PHONE) $('#field').prepend(el); else $('#field').append(el);
+}
+function trimCards(){
+  const keep = new Set(mem.slice(0, MAX_CARDS).map(m => m.id));
+  for (const [id, c] of cards) if (!keep.has(id) && !(VISIT && byId.get(id)?.session_id === VISIT)) { c.el.remove(); cards.delete(id); }
+}
+let last = performance.now();
+function drift(now){
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!PHONE) {
+    const W = innerWidth, H = innerHeight;
+    for (const c of cards.values()) {
+      c.x += c.vx * dt; c.y += (c.vy + Math.sin(now / 4000 + c.ph) * 4) * dt;
+      if (c.x > W + 20) c.x = -280; if (c.x < -290) c.x = W + 10;
+      if (c.y < 100) c.vy = Math.abs(c.vy); if (c.y > H - 180) c.vy = -Math.abs(c.vy);
+      c.el.style.transform = `translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px)`;
+    }
+  }
+  requestAnimationFrame(drift);
+}
+
+// ---- surfacing one memory at a time ------------------------------------------------
+let skipNow = null;
+const pause = ms => new Promise(res => { const t = setTimeout(res, ms); skipNow = () => { clearTimeout(t); res(); }; });
+function skip(){ if (skipNow) skipNow(); }
+
+const NOTES = {
+  mine: ['It is no longer yours.', 'Thank you. It belongs to DRIFT now.', 'Someone will dream this tonight.'],
+  new:  ['Fresh. Not yet dreamed by anyone.', 'Just acquired.', 'Available from 22:30.'],
+  pick: ['Available tonight.', 'One owner. Lightly remembered.', 'Reserved for the other third.'],
+  stock:['Available tonight.', 'Previously owned.', 'Will be dreamed at 22:30.', 'One owner. Lightly remembered.', 'Still warm.']
+};
+const LABEL = { mine:'Your memory · now property of DRIFT', new:'New acquisition', pick:'Lot on view', stock:'In stock' };
+const pickOf = a => a[Math.floor(Math.random() * a.length)];
+
+async function surface(item){
+  const { m, kind } = item;
+  focusing = true;
+  $('#lotLabel').textContent = LABEL[kind];
+  const tx = $('#lotText'); tx.dir = isHe(m) ? 'rtl' : 'ltr'; tx.innerHTML = '';
+  $('#mPrice').textContent = money(m.value); $('#mId').textContent = lotId(m); $('#mTime').textContent = hhmm(m.created_at);
+  $('#lotNote').textContent = '';
+  const c = cards.get(m.id); if (c) c.el.style.opacity = 0;
+  document.body.classList.add('focus');
+  // type it out, like a transcript arriving
+  const s = m.memory, step = Math.max(12, Math.min(38, 2600 / s.length));
+  for (let i = 1; i <= s.length; i++) {
+    if (!focusing) break;
+    tx.innerHTML = esc(s.slice(0, i)) + '<span class="cur"></span>';
+    await new Promise(r => setTimeout(r, step));
+  }
+  tx.textContent = s;
+  $('#lotNote').textContent = pickOf(NOTES[kind]);
+  seen.add(m.id);
+  await pause(HOLD_MS);
+  document.body.classList.remove('focus');
+  if (c) c.el.style.opacity = '';
+  focusing = false;
+}
+
+function nextStock(){
+  if (!mem.length) return null;
+  const pool = mem.slice(0, MAX_CARDS).filter(m => !seen.has(m.id));
+  if (!pool.length) { seen.clear(); return nextStock(); }
+  // newer memories surface more often
+  const i = Math.floor(Math.pow(Math.random(), 1.8) * pool.length);
+  return { m: pool[i], kind:'stock' };
+}
+
+async function loop(){
+  // a visitor sent from the kiosk: wait briefly for their memory to arrive
+  if (VISIT) {
+    const t0 = performance.now();
+    while (!queue.some(q => q.kind === 'mine') && performance.now() - t0 < 12000) await pause(500);
+    if (!queue.some(q => q.kind === 'mine')) {
+      document.body.classList.add('focus');
+      $('#lotLabel').textContent = 'Your memory'; $('#lotText').dir = 'ltr';
+      $('#lotText').textContent = 'is being processed.'; $('#lotNote').textContent = 'It will appear on the exchange once it has been reviewed.';
+      $('#mPrice').textContent = '—'; $('#mId').textContent = '—'; $('#mTime').textContent = '—';
+      await pause(7000); document.body.classList.remove('focus');
+    }
+  }
+  if (!VISIT) await pause(4000);           // let the field be seen on its own first
+  for (;;) {
+    const item = queue.shift() || nextStock();
+    if (item) await surface(item);
+    await pause(item ? REST_MS : 2000);
+  }
+}
+
+function ticker(){
+  const recent = mem.slice(0, 14);
+  if (!recent.length) return;
+  const items = recent.map(m => `<span>${lotId(m)} · acquired ${hhmm(m.created_at)} · <b>${money(m.value)}</b></span>`).join('');
+  $('#tickRow').innerHTML = items + items;
+}
+
+addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'ArrowRight') skip(); if (e.key === 'f') document.documentElement.requestFullscreen?.(); });
+$('#stage').addEventListener('click', skip);
+document.addEventListener('click', e => { if (document.body.classList.contains('focus') && !e.target.closest('.card')) skip(); });
+
+load().then(loop);
+setInterval(load, POLL_MS);
+requestAnimationFrame(drift);
+window.driftBoard = { mem: () => mem, queue: () => queue };
+</script>
+</body>
+</html>
