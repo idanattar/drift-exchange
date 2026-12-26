@@ -428,7 +428,15 @@ function sttLang(lang){
   const code = lang === 'he' ? 'he-IL' : 'en-US';
   if (STT.rec && STT.rec.lang !== code) { STT.rec.lang = code; if (STT.live) try { STT.rec.abort(); } catch {} }
 }
-function capture(onText){ sttEnsure(); STT.acc = ''; STT.final = ''; STT.interim = ''; STT.base = STT.len; STT.onText = onText; STT.capturing = true; }
+// each recording starts a fresh recognition session, so nothing said before the pinch (or the machine's own voice,
+// picked up by the microphone) can swallow the visitor's first words. On https Chrome remembers the microphone,
+// so restarting costs nothing; on file:// it would ask again, so there the one long session is kept.
+const FRESH_SESSIONS = location.protocol === 'https:';
+function capture(onText){
+  sttEnsure(); STT.acc = ''; STT.final = ''; STT.interim = ''; STT.onText = onText; STT.capturing = true;
+  if (FRESH_SESSIONS && STT.rec) { STT.base = 0; STT.len = 0; try { STT.rec.abort(); } catch {} }   // onend restarts it at once
+  else STT.base = STT.len;
+}
 function release(){ STT.capturing = false; STT.onText = null; }
 const sttText = () => (STT.final + ' ' + STT.interim).replace(/\s+/g, ' ').trim();
 window.driftSay = t => { STT.final = t; STT.interim = ''; if (STT.onText) STT.onText(); };   // testing without a microphone
@@ -576,7 +584,7 @@ function stage(r, key, first, quiet, skippable){
       }, 100);
     };
     REC.start = () => {
-      REC.mode = 'on'; REC.t0 = performance.now(); btn.classList.add('on'); $('#recDot').classList.add('rec');
+      hush(); REC.mode = 'on'; REC.t0 = performance.now(); btn.classList.add('on'); $('#recDot').classList.add('rec');
       $('#recHint').textContent = 'Recording. Pinch when you are done.';
       capture(() => { lastActive = performance.now(); render(); });
       tick = setInterval(() => {
